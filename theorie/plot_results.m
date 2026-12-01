@@ -1,4 +1,4 @@
-
+% a MATLAB script file to plot the different results
 clear; clc; close all;
 
 % Test A : signaux x, y et chi (ch03_ref.csv)
