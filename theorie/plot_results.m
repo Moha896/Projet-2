@@ -1,4 +1,4 @@
-% Tracer et enregistrer les courbes propres pour le rapport P2-J1
+
 clear; clc; close all;
 
 % Test A : signaux x, y et chi (ch03_ref.csv)
