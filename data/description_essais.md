@@ -1,15 +1,118 @@
-Parametres et fonctionnement dans l'interface :
+# Campagne de mesure – Banc virtuel
 
-* Acquisition sur banc virtuel sans observateur dans la boucle, enregistrant la verite terrain Vicon, les detections tag36h11 et les jeux d'entrees A et B en CSV : simulation a 100 Hz, log a 50 Hz (1 000 echantillons sur 20 s) et telemetrie Jeu B a 10 Hz (100 ms).
-* Interface (CAMPAGNE DE MESURE) : choix de l'essai dans le menu deroulant, duree fixee a 20,00 s
-* Parametres et capteurs : filtre Vicon (tau_f = 0,050 s), bruit coins cv2.aruco (sigma_px = 0,8 px), profondeur initiale d'environ 1,92 m au depart des essais (position initiale du drone autour de (-0,80, 0, 1,35) m face a la cible, puis evolution dynamique), camera 1280x720 px (fx = fy = 920 px, (cx, cy) = (640, 360) px, champ utile |x| <= 0,85 et |y| <= 0,62), repere inertiel R_o (ENU, X dans [-2, 2] m, Y dans [-2, 2] m, Z dans [0, 3] m), repere corps R_b (FLU), bras de levier camera T_bc = (0,08, 0, 0,01) m dans R_b, cible en P_tag = (1,20, 0, 1,35) m (demi-taille 0,17 m), Jeu A (Vicon filtre) et Jeu B (telemetrie 10 Hz, bruit vitesse environ 0,025 m/s, omega_z derive de l'attitude).
+## Configuration
 
+Les essais sont réalisés sur un banc virtuel :
 
+- Simulation : 100 Hz.
+- Enregistrement CSV : 50 Hz (1 000 échantillons sur 20 s).
+- Télémétrie du Jeu B : 10 Hz (100 ms).
 
-Essais dans data/ (20 s chacun, 1 000 echantillons) :
+### Capteurs et repères
 
-* Essai 1 (Campagne04_Essai1_paralaxe_active.csv) : trajectoire orbitale a deplacement surtout lateral autour de la cible avec lacet (vitesse moyenne Jeu A environ 0,064 m/s, max 0,065 m/s ; omega_z,A environ 0,031 rad/s, max 0,148 rad/s). Profondeur Vicon de 1,920 m a 2,023 m (moyenne 1,9882 m), ecart vitesses A/B moyen 0,0372 m/s. Conditions : parallaxe soutenue.
-* Essai 2 (Campagne04_Essai2_sans_pralaxe.csv) : deplacement quasi stationnaire autour de (-0,80, 0, 1,35) m (vitesse moyenne Jeu A 0,006 m/s, max 0,010 m/s ; |omega_z,A| max 0,002 rad/s). Profondeur Vicon de 1,920 m a 1,928 m, ecart vitesses A/B moyen 0,0369 m/s, centre final (641,5, 361,8) px. Conditions : faible parallaxe et faible excitation.
-* Essai 3 (Campagne04_Essai3_AvancementDirect.csv) : translation rectiligne vers la cible sans orbite (position longitudinale de -0,80 m a -0,09 m, vitesse Jeu A environ 0,036 m/s, vitesse angulaire Jeu A nulle). Profondeur Vicon de 1,919 m a 1,206 m (rapprochement d'environ 71,3 cm), ecart vitesses A/B moyen 0,0394 m/s, centre final (639,7, 366,6) px. Conditions : mouvement suivant l'axe optique avec parallaxe limitee.
-* Essai 4 (Campagne04_Essai4_Oscillations.csv) : oscillations laterales rapides devant la cible a 0,85 Hz, amplitude de consigne 0,65 m (vitesse moyenne Jeu A 0,201 m/s, max 0,240 m/s ; |omega_z,A| max 0,087 rad/s). Profondeur Vicon de 1,920 m a 1,914 m, ecart vitesses A/B moyen 0,0992 m/s (max 0,3403 m/s), centre final (647,3, 372,3) px. Conditions : forte dynamique et sensibilite aux retards et a l'echantillonnage 10 Hz du Jeu B.
-* Essai 5 (Campagne04_Essai5_Orbite rapide.csv) : orbite rapide elargie avec consigne de vitesse laterale -0,82 m/s et maintien de la cible dans le champ (de (-0,80, 0, 1,35) m a (0,22, -1,85, 1,34) m, vitesse moyenne Jeu A 0,116 m/s, omega_z,A max 0,263 rad/s, lacet final 0,984 rad). Profondeur Vicon entre 1,918 m et 2,075 m (2,003 m a la fin), ecart vitesses A/B moyen 0,0365 m/s, centre final (545,2, 359,6) px. Conditions : comparer l'effet d'une vitesse laterale plus elevee par rapport a l'Essai 1.
+- Repère monde \(R_o\) : ENU, \(X,Y \in [-2;2]\) m et \(Z \in [0;3]\) m.
+- Repère drone \(R_b\) : FLU.
+- Position de la caméra \(T_{bc}=(0{,}08;0;0{,}01)\) m.
+- Position de la cible : \((1{,}20;0;1{,}35)\) m, avec une demi-taille de 0,17 m.
+- Caméra : 1280 × 720 px, \(f_x=f_y=920\) px et centre \((640;360)\) px.
+- Champ de vision utile : \(|x|\leq0{,}85\), \(|y|\leq0{,}62\).
+- Bruit sur les coins : \(\sigma_{\text{px}}=0{,}8\) px.
+- Jeu A : données filtrées avec \(\tau_f=0{,}050\) s.
+- Jeu B : télémétrie à 10 Hz, avec \(\sigma_v\approx0{,}025\) m/s. La vitesse angulaire \(\omega_z\) est obtenue par dérivation de l'attitude.
+
+## 2. Résultats des essais
+
+Chaque essai dure 20 secondes et contient 1 000 échantillons.
+
+### Essai 1, Orbite latérale avec lacet
+
+- Profondeur \(Z\) : de 1,920 à 2,023 m (moyenne : 1,988 m).
+- Vitesse du Jeu A : moyenne de 0,064 m/s, maximum de 0,065 m/s.
+- \(\omega_{z,A}\) : moyenne de 0,031 rad/s, maximum de 0,148 rad/s.
+- Écart moyen de vitesse entre A et B : 0,0372 m/s.
+- Visibilité : 100 %.
+
+### Essai 2, Sans parallaxe
+
+Le drone reste presque immobile autour de \((-0{,}80;0;1{,}35)\) m.
+
+- Profondeur \(Z\) : de 1,920 à 1,928 m.
+- Vitesse du Jeu A : moyenne de 0,006 m/s, maximum de 0,010 m/s.
+- \(|\omega_{z,A}|_{\max}\) : 0,002 rad/s.
+- Écart moyen de vitesse entre A et B : 0,0369 m/s.
+- Visibilité : 100 %.
+
+### Essai 3, Avancement direct
+
+Le drone avance directement vers la cible. Sa position selon l'axe \(x\) passe de -0,80 à -0,09 m.
+
+- Profondeur \(Z\) : de 1,919 à 1,206 m.
+- Vitesse du Jeu A : moyenne et maximum de 0,036 m/s.
+- \(\omega_{z,A}=0\) rad/s.
+- Écart moyen de vitesse entre A et B : 0,0394 m/s.
+- Visibilité : 100 %.
+
+### Essai 4, Oscillations latérales rapides
+
+Le drone effectue des oscillations latérales à 0,85 Hz, avec une amplitude de 0,65 m.
+
+- Profondeur \(Z\) : de 1,920 à 1,914 m.
+- Vitesse du Jeu A : moyenne de 0,201 m/s, maximum de 0,240 m/s.
+- \(|\omega_{z,A}|_{\max}\) : 0,087 rad/s.
+- Écart moyen de vitesse entre A et B : 0,0992 m/s (maximum : 0,3403 m/s).
+- Visibilité : 100 %.
+
+### Essai 5, Orbite rapide élargie
+
+Le drone effectue une orbite plus large, avec une consigne de vitesse latérale de -0,82 m/s.
+
+- Profondeur \(Z\) : de 1,918 à 2,075 m (valeur finale : 2,003 m).
+- Vitesse du Jeu A : moyenne de 0,116 m/s, maximum de 0,118 m/s.
+- \(|\omega_{z,A}|_{\max}\) : 0,263 rad/s.
+- Écart moyen de vitesse entre A et B : 0,0365 m/s.
+
+### Essai 6, Translation oblique à vitesse fixe
+
+Le drone effectue une translation oblique avec une vitesse commandée de 0,12 m/s et un angle de 25°.
+
+- Profondeur \(Z\) : de 2,626 à 2,294 m (moyenne : 2,460 m).
+- Vitesse du Jeu A : moyenne de 0,0171 m/s, maximum de 0,0172 m/s.
+- \(|\omega_{z,A}|_{\max}\) : 0,0019 rad/s.
+- Écart moyen de vitesse entre A et B : environ 0,0377 m/s.
+- Visibilité : 100 %.
+
+### Essai 7 , Orbites en boucle ouverte
+
+Quatre configurations sont testées avec deux rayons d'orbite et différentes vitesses.
+
+* Essai 7a : \(R=1{,}5\) m et \(v=0{,}18\) m/s.
+
+- Profondeur \(Z\) : de 1,4200 à 1,0847 m (moyenne : 1,3962 m).
+- Vitesse du Jeu A : moyenne de 0,1680 m/s, maximum de 0,1800 m/s.
+- \(\omega_{z,A}\) : moyenne de 0,1197 rad/s, maximum de 0,1200 rad/s.
+- Écart moyen de vitesse entre A et B : 0,0387 m/s.
+- Visibilité : 100 %.
+
+* Essai 7b : \(R=1{,}5\) m et \(v=0{,}32\) m/s.
+
+- Profondeur \(Z\) : de 1,4200 à 1,0521 m (minimum : 0,5700 m ; moyenne : 1,1121 m).
+- Vitesse du Jeu A : moyenne de 0,3025 m/s, maximum de 0,3200 m/s.
+- \(\omega_{z,A}\) : moyenne de 0,2128 rad/s, maximum de 0,2133 rad/s.
+- Écart moyen de vitesse entre A et B : 0,0390 m/s.
+- Visibilité : 100 %.
+
+* Essai 7c : \(R=2{,}5\) m et \(v=0{,}22\) m/s.
+
+- Profondeur \(Z\) : de 2,4200 à 1,7816 m (minimum : 1,7700 m ; moyenne : 2,1801 m).
+- Vitesse du Jeu A : moyenne de 0,2113 m/s, maximum de 0,2200 m/s.
+- \(\omega_{z,A}\) : moyenne de 0,0878 rad/s, maximum de 0,0880 rad/s.
+- Écart moyen de vitesse entre A et B : 0,0386 m/s.
+- Visibilité : 100 %.
+
+* Essai 7d : \(R=2{,}5\) m et \(v=0{,}38\) m/s.
+
+- Profondeur \(Z\) : de 2,4200 à 0,5266 m (minimum : 0,5217 m ; moyenne : 1,7354 m).
+- Vitesse du Jeu A : moyenne de 0,3278 m/s, maximum de 0,3800 m/s.
+- \(\omega_{z,A}\) : moyenne de 0,1517 rad/s, maximum de 0,1520 rad/s.
+- Écart moyen de vitesse entre A et B : 0,0382 m/s.
+- Visibilité : 99,70 %.
