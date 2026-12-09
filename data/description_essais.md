@@ -1,7 +1,7 @@
 Parametres et fonctionnement dans l'interface :
 
 * Acquisition sur banc virtuel sans observateur dans la boucle, enregistrant la verite terrain Vicon, les detections tag36h11 et les jeux d'entrees A et B en CSV : simulation a 100 Hz, log a 50 Hz (1 000 echantillons sur 20 s) et telemetrie Jeu B a 10 Hz (100 ms).
-* Interface (04 - CAMPAGNE DE MESURE) : choix de l'essai dans le menu deroulant, duree fixee a 20,00 s
+* Interface (CAMPAGNE DE MESURE) : choix de l'essai dans le menu deroulant, duree fixee a 20,00 s
 * Parametres et capteurs : filtre Vicon (tau_f = 0,050 s), bruit coins cv2.aruco (sigma_px = 0,8 px), profondeur initiale d'environ 1,92 m au depart des essais (position initiale du drone autour de (-0,80, 0, 1,35) m face a la cible, puis evolution dynamique), camera 1280x720 px (fx = fy = 920 px, (cx, cy) = (640, 360) px, champ utile |x| <= 0,85 et |y| <= 0,62), repere inertiel R_o (ENU, X dans [-2, 2] m, Y dans [-2, 2] m, Z dans [0, 3] m), repere corps R_b (FLU), bras de levier camera T_bc = (0,08, 0, 0,01) m dans R_b, cible en P_tag = (1,20, 0, 1,35) m (demi-taille 0,17 m), Jeu A (Vicon filtre) et Jeu B (telemetrie 10 Hz, bruit vitesse environ 0,025 m/s, omega_z derive de l'attitude).
 
 
