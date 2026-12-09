@@ -1,17 +1,15 @@
+Parametres et fonctionnement dans l'interface :
 
-Description de la campagne d'essais :
+* Acquisition sur banc virtuel sans observateur dans la boucle, enregistrant la verite terrain Vicon, les detections tag36h11 et les jeux d'entrees A et B en CSV : simulation a 100 Hz, log a 50 Hz (1 000 echantillons sur 20 s) et telemetrie Jeu B a 10 Hz (100 ms).
+* Interface (04 - CAMPAGNE DE MESURE) : choix de l'essai dans le menu deroulant, duree fixee a 20,00 s
+* Parametres et capteurs : filtre Vicon (tau_f = 0,050 s), bruit coins cv2.aruco (sigma_px = 0,8 px), profondeur initiale d'environ 1,92 m au depart des essais (position initiale du drone autour de (-0,80, 0, 1,35) m face a la cible, puis evolution dynamique), camera 1280x720 px (fx = fy = 920 px, (cx, cy) = (640, 360) px, champ utile |x| <= 0,85 et |y| <= 0,62), repere inertiel R_o (ENU, X dans [-2, 2] m, Y dans [-2, 2] m, Z dans [0, 3] m), repere corps R_b (FLU), bras de levier camera T_bc = (0,08, 0, 0,01) m dans R_b, cible en P_tag = (1,20, 0, 1,35) m (demi-taille 0,17 m), Jeu A (Vicon filtre) et Jeu B (telemetrie 10 Hz, bruit vitesse environ 0,025 m/s, omega_z derive de l'attitude).
 
-Conditions générales :
 
-* Environnement : simulation / essais avec référence Vicon (Z_Vicon_m initiale autour de 1,92 m).
-* Repère et mesures : axe optique suivant +Z, coordonnées normalisées de la cible détectée (x_meas, y_meas, tag_visible = 1), vitesses exprimées dans le repère corps R_b (Jeu A haute fréquence et Jeu B télémétrie/attitude échantillonnée à 10 Hz).
-* Durée : 20 s par essai (pas de 0,02 s, 1 000 échantillons).
-* Lien de l'interface : file:///C:/Users/Dell/Downloads/environement.html
 
-Essais: 
+Essais dans data/ (20 s chacun, 1 000 echantillons) :
 
-* Essai 1 (Campagne04_Essai1_paralaxe_active) : translation transverse et longitudinale combinée avec rotation en lacet, 20 s. Parallaxe active : excitation suffisante pour l'observabilité et la convergence de la profondeur.
-* Essai 2 (Campagne04_Essai2_sans_pralaxe) : cas dégénéré (excitation nulle ou quasi nulle) pour tester la détection de non-observabilité (sigma2).
-* Essai 3 (Campagne04_Essai3_AvancementDirect) : translation rectiligne le long de l'axe optique vers la cible, 20 s. Avancement direct : rapprochement frontal pour évaluer le suivi de profondeur en approche directe.
-* Essai 4 (Campagne04_Essai4_Oscillations) : mouvements oscillatoires latéraux et/ou angulaires autour de la position nominale, 20 s. Oscillations : excitation périodique pour tester la rapidité de convergence et la robustesse au bruit.
-* Essai 5 (Campagne04_Essai5_Orbite rapide) : trajectoire orbitale autour de la cible avec maintien de la visée, 20 s. Orbite rapide : forte dynamique angulaire et linéaire pour tester les limites de suivi et l'effet des retards capteurs.
+* Essai 1 (Campagne04_Essai1_paralaxe_active.csv) : trajectoire orbitale a deplacement surtout lateral autour de la cible avec lacet (vitesse moyenne Jeu A environ 0,064 m/s, max 0,065 m/s ; omega_z,A environ 0,031 rad/s, max 0,148 rad/s). Profondeur Vicon de 1,920 m a 2,023 m (moyenne 1,9882 m), ecart vitesses A/B moyen 0,0372 m/s. Conditions : parallaxe soutenue.
+* Essai 2 (Campagne04_Essai2_sans_pralaxe.csv) : deplacement quasi stationnaire autour de (-0,80, 0, 1,35) m (vitesse moyenne Jeu A 0,006 m/s, max 0,010 m/s ; |omega_z,A| max 0,002 rad/s). Profondeur Vicon de 1,920 m a 1,928 m, ecart vitesses A/B moyen 0,0369 m/s, centre final (641,5, 361,8) px. Conditions : faible parallaxe et faible excitation.
+* Essai 3 (Campagne04_Essai3_AvancementDirect.csv) : translation rectiligne vers la cible sans orbite (position longitudinale de -0,80 m a -0,09 m, vitesse Jeu A environ 0,036 m/s, vitesse angulaire Jeu A nulle). Profondeur Vicon de 1,919 m a 1,206 m (rapprochement d'environ 71,3 cm), ecart vitesses A/B moyen 0,0394 m/s, centre final (639,7, 366,6) px. Conditions : mouvement suivant l'axe optique avec parallaxe limitee.
+* Essai 4 (Campagne04_Essai4_Oscillations.csv) : oscillations laterales rapides devant la cible a 0,85 Hz, amplitude de consigne 0,65 m (vitesse moyenne Jeu A 0,201 m/s, max 0,240 m/s ; |omega_z,A| max 0,087 rad/s). Profondeur Vicon de 1,920 m a 1,914 m, ecart vitesses A/B moyen 0,0992 m/s (max 0,3403 m/s), centre final (647,3, 372,3) px. Conditions : forte dynamique et sensibilite aux retards et a l'echantillonnage 10 Hz du Jeu B.
+* Essai 5 (Campagne04_Essai5_Orbite rapide.csv) : orbite rapide elargie avec consigne de vitesse laterale -0,82 m/s et maintien de la cible dans le champ (de (-0,80, 0, 1,35) m a (0,22, -1,85, 1,34) m, vitesse moyenne Jeu A 0,116 m/s, omega_z,A max 0,263 rad/s, lacet final 0,984 rad). Profondeur Vicon entre 1,918 m et 2,075 m (2,003 m a la fin), ecart vitesses A/B moyen 0,0365 m/s, centre final (545,2, 359,6) px. Conditions : comparer l'effet d'une vitesse laterale plus elevee par rapport a l'Essai 1.
