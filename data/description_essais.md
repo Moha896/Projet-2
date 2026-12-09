@@ -24,7 +24,7 @@ Les essais sont réalisés sur un banc virtuel :
 
 Chaque essai dure 20 secondes et contient 1 000 échantillons.
 
-### Essai 1, Orbite latérale avec lacet
+### Essai 1 – Orbite latérale avec lacet
 
 - Profondeur \(Z\) : de 1,920 à 2,023 m (moyenne : 1,988 m).
 - Vitesse du Jeu A : moyenne de 0,064 m/s, maximum de 0,065 m/s.
@@ -32,7 +32,7 @@ Chaque essai dure 20 secondes et contient 1 000 échantillons.
 - Écart moyen de vitesse entre A et B : 0,0372 m/s.
 - Visibilité : 100 %.
 
-### Essai 2, Sans parallaxe
+### Essai 2 – Sans parallaxe
 
 Le drone reste presque immobile autour de \((-0{,}80;0;1{,}35)\) m.
 
@@ -42,7 +42,7 @@ Le drone reste presque immobile autour de \((-0{,}80;0;1{,}35)\) m.
 - Écart moyen de vitesse entre A et B : 0,0369 m/s.
 - Visibilité : 100 %.
 
-### Essai 3, Avancement direct
+### Essai 3 – Avancement direct
 
 Le drone avance directement vers la cible. Sa position selon l'axe \(x\) passe de -0,80 à -0,09 m.
 
@@ -52,7 +52,7 @@ Le drone avance directement vers la cible. Sa position selon l'axe \(x\) passe d
 - Écart moyen de vitesse entre A et B : 0,0394 m/s.
 - Visibilité : 100 %.
 
-### Essai 4, Oscillations latérales rapides
+### Essai 4 – Oscillations latérales rapides
 
 Le drone effectue des oscillations latérales à 0,85 Hz, avec une amplitude de 0,65 m.
 
@@ -62,7 +62,7 @@ Le drone effectue des oscillations latérales à 0,85 Hz, avec une amplitude de 
 - Écart moyen de vitesse entre A et B : 0,0992 m/s (maximum : 0,3403 m/s).
 - Visibilité : 100 %.
 
-### Essai 5, Orbite rapide élargie
+### Essai 5 – Orbite rapide élargie
 
 Le drone effectue une orbite plus large, avec une consigne de vitesse latérale de -0,82 m/s.
 
@@ -71,7 +71,7 @@ Le drone effectue une orbite plus large, avec une consigne de vitesse latérale 
 - \(|\omega_{z,A}|_{\max}\) : 0,263 rad/s.
 - Écart moyen de vitesse entre A et B : 0,0365 m/s.
 
-### Essai 6, Translation oblique à vitesse fixe
+### Essai 6 – Translation oblique à vitesse fixe
 
 Le drone effectue une translation oblique avec une vitesse commandée de 0,12 m/s et un angle de 25°.
 
@@ -81,7 +81,7 @@ Le drone effectue une translation oblique avec une vitesse commandée de 0,12 m/
 - Écart moyen de vitesse entre A et B : environ 0,0377 m/s.
 - Visibilité : 100 %.
 
-### Essai 7 , Orbites en boucle ouverte
+### Essai 7 – Orbites en boucle ouverte
 
 Quatre configurations sont testées avec deux rayons d'orbite et différentes vitesses.
 
