@@ -1,0 +1,1607 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>04 • Campagne de Mesure Vicon &amp; Tello — Données, Vérité Terrain &amp; Jeux A / B</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #070b13;
+      color: #e2e8f0;
+      user-select: none;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .panel-scroll::-webkit-scrollbar { width: 5px; }
+    .panel-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.35); }
+    .panel-scroll::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.45); border-radius: 9999px; }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(51, 65, 85, 0.85);
+      height: 5px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.65);
+    }
+    .glass-panel {
+      background: rgba(10, 16, 29, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+    .view-btn.active, .tab-btn.active {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.32), rgba(59, 130, 246, 0.25));
+      border-color: rgba(56, 189, 248, 0.72);
+      color: #f8fafc;
+    }
+  </style>
+</head>
+<body>
+  <div id="scene-container" class="fixed inset-0 w-full h-full"></div>
+
+  <!-- Barre Supérieure : Campagne de Mesure (Section 04) -->
+  <header id="top-bar" class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass-panel px-3 py-2 flex items-center gap-3 pointer-events-auto">
+      <div class="flex items-center gap-2">
+        <span id="status-led-top" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+        <span class="text-xs sm:text-sm font-bold tracking-tight text-white">
+          04 • CAMPAGNE DE MESURE <span class="text-sky-400 font-semibold">(Vicon • rosbag2 • Jeux A &amp; B)</span>
+        </span>
+      </div>
+      <div class="hidden xl:flex items-center gap-2 text-[11px] font-mono-tech text-slate-400 border-l border-slate-700/70 pl-3">
+        <span id="rec-badge" class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-400/40">● REC BAG2</span>
+        <span>•</span>
+        <span>Rₒ ENU • Rᵦ FLU • R𝒸</span>
+        <span id="top-clock" class="text-sky-300 font-semibold ml-1">t = 0.00s</span>
+      </div>
+    </div>
+
+    <div id="view-buttons" class="glass-panel p-1.5 flex items-center gap-1 overflow-x-auto max-w-full pointer-events-auto">
+      <button data-view="arena" class="view-btn active px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 border border-transparent hover:bg-slate-800/70 transition whitespace-nowrap">Volière</button>
+      <button data-view="top" class="view-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 border border-transparent hover:bg-slate-800/70 transition whitespace-nowrap">Dessus (XY)</button>
+      <button data-view="follow" class="view-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 border border-transparent hover:bg-slate-800/70 transition whitespace-nowrap">Suivi Drone</button>
+      <button data-view="tello_cam" class="view-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-300 border border-amber-400/40 hover:bg-amber-500/20 transition whitespace-nowrap">Caméra Tello</button>
+    </div>
+
+    <button id="btn-epure" title="Raccourci : touche E" class="glass-panel px-3 py-2 text-xs font-semibold text-sky-300 hover:text-white transition pointer-events-auto flex items-center gap-1.5">
+      <span id="epure-icon">&lt;&lt;&lt;</span>
+      <span>Mode Épuré (E)</span>
+    </button>
+  </header>
+
+  <!-- Panneau Gauche : Cible & cv2.aruco / rosbag2 & Remappage / Jeux d'entrées A & B -->
+  <aside id="left-panel" class="fixed top-16 left-3 bottom-20 w-[368px] max-w-[92vw] z-20 glass-panel p-3.5 overflow-y-auto panel-scroll flex flex-col gap-3 transition-transform duration-300">
+    <div class="grid grid-cols-3 gap-1">
+      <button data-tab="cible" class="tab-btn active py-1.5 rounded-lg text-[11px] font-semibold border border-slate-700/70 bg-slate-900/60 text-slate-300 transition">Cible &amp; aruco</button>
+      <button data-tab="bag" class="tab-btn py-1.5 rounded-lg text-[11px] font-semibold border border-slate-700/70 bg-slate-900/60 text-slate-300 transition">rosbag2 &amp; map</button>
+      <button data-tab="jeux" class="tab-btn py-1.5 rounded-lg text-[11px] font-semibold border border-slate-700/70 bg-slate-900/60 text-slate-300 transition">Jeux A &amp; B</button>
+    </div>
+
+    <!-- Onglet 1 : Cible AprilTag murale (tag36h11) + marqueurs Vicon + Projet 5 multi-tags + cv2.aruco -->
+    <div id="tab-cible" class="space-y-2.5">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Cible Murale (tag36h11)</span>
+        <select id="target-mode-select" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] font-mono-tech text-sky-300">
+          <option value="single">Projet 2 : 1 tag + Vicon</option>
+          <option value="multi">Projet 5 : 3 tags (distances)</option>
+        </select>
+      </div>
+
+      <div class="bg-slate-900/65 border border-slate-800 rounded-lg p-2.5 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="text-slate-300 font-medium">Détection <span class="font-mono-tech text-emerald-400">cv2.aruco (tag36h11)</span></span>
+          <span id="tag-vis-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono-tech bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">DÉTECTÉ</span>
+        </div>
+
+        <canvas id="aruco-preview-canvas" class="w-full h-32 rounded-lg bg-slate-950 border border-slate-800 block"></canvas>
+
+        <div class="grid grid-cols-2 gap-1.5 text-[11px] font-mono-tech">
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded p-1.5">
+            <div class="text-[10px] text-slate-400 font-sans">Centre &amp; 4 coins [px]</div>
+            <div id="aruco-center-px" class="text-sky-300 font-semibold mt-0.5">640.0, 360.0</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded p-1.5">
+            <div class="text-[10px] text-slate-400 font-sans">Vérité Z_i &amp; χ_i (Sec. 03)</div>
+            <div id="aruco-norm-chi" class="text-emerald-300 font-semibold mt-0.5">2.000 m • 0.500</div>
+          </div>
+        </div>
+
+        <div id="multi-tag-dists" class="hidden text-[10px] font-mono-tech text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded p-1.5">
+          Distances mutuelles (Rₒ) : d₁₂ = 0.450 m • d₁₃ = 0.450 m • d₂₃ = 0.636 m
+        </div>
+      </div>
+
+      <!-- Vérité terrain Vicon : Z_i, chi_i, v, ω par dérivation filtrée -->
+      <div class="bg-slate-900/65 border border-slate-800 rounded-lg p-2.5 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Vérité Terrain (Vicon)</span>
+          <span class="text-[10px] font-mono-tech text-sky-400">DÉRIVÉE FILTRÉE</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 text-xs font-mono-tech">
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded p-1.5">
+            <div class="text-[10px] text-slate-400 font-sans">Z_i [m] &amp; χ_i [m⁻¹]</div>
+            <div id="gt-z-chi" class="text-sky-300 font-semibold mt-0.5">2.000 m / 0.500</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800/90 rounded p-1.5">
+            <div class="text-[10px] text-slate-400 font-sans">||ω_b|| filtré [rad/s]</div>
+            <div id="gt-wb-norm" class="text-amber-300 font-semibold mt-0.5">0.000 rad/s</div>
+          </div>
+          <div class="col-span-2 bg-slate-950/80 border border-slate-800/90 rounded p-1.5">
+            <div class="text-[10px] text-slate-400 font-sans">v_b FLU filtrée [m/s] &amp; ω_b [rad/s]</div>
+            <div id="gt-vw" class="text-[10px] text-slate-200 font-semibold mt-0.5">v=(0.00, 0.00, 0.00) • ω=(0.000, 0.000, 0.000)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Onglet 2 : Enregistrement rosbag2, Types ROS 2 & Remappage Launch -->
+    <div id="tab-bag" class="hidden space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Enregistrement rosbag2</span>
+        <span id="bag-msg-count" class="text-[10px] font-mono-tech text-emerald-300">0 msgs</span>
+      </div>
+
+      <div class="bg-slate-950/85 border border-slate-800 rounded-lg p-2 text-[10px] font-mono-tech space-y-1.5 max-h-56 overflow-y-auto panel-scroll">
+        <div class="flex justify-between items-center border-b border-slate-800/80 pb-1">
+          <span class="text-sky-300">/tello/image_raw</span>
+          <span class="text-slate-400">sensor_msgs/Image</span>
+        </div>
+        <div class="text-[9px] text-slate-500 font-sans -mt-1">image de la caméra frontale</div>
+
+        <div class="flex justify-between items-center border-b border-slate-800/80 pb-1">
+          <span class="text-sky-300">/tello/camera_info</span>
+          <span class="text-slate-400">sensor_msgs/CameraInfo</span>
+        </div>
+        <div class="text-[9px] text-slate-500 font-sans -mt-1">matrice K, distorsion</div>
+
+        <div class="flex justify-between items-center border-b border-slate-800/80 pb-1">
+          <span class="text-amber-300">/tello/imu</span>
+          <span class="text-slate-400">sensor_msgs/Imu</span>
+        </div>
+        <div class="text-[9px] text-slate-500 font-sans -mt-1">attitude et accélérations de la télémétrie</div>
+
+        <div class="flex justify-between items-center border-b border-slate-800/80 pb-1">
+          <span class="text-amber-300">/tello/velocity</span>
+          <span class="text-slate-400">geometry_msgs/TwistStamped</span>
+        </div>
+        <div class="text-[9px] text-slate-500 font-sans -mt-1">vitesses de la télémétrie (repère à vérifier)</div>
+
+        <div class="flex justify-between items-center border-b border-slate-800/80 pb-1">
+          <span class="text-purple-300">/tello/cmd</span>
+          <span class="text-slate-400">selon la plateforme</span>
+        </div>
+        <div id="bag-cmd-live" class="text-[9px] text-purple-300 font-sans -mt-1">cmd active : v=(0.00, 0.00, 0.00) • r=0.000 rad/s</div>
+
+        <div class="flex justify-between items-center border-b border-slate-800/80 pb-1">
+          <span class="text-emerald-300">/vicon/tello/pose</span>
+          <span class="text-slate-400">geometry_msgs/PoseStamped</span>
+        </div>
+        <div class="text-[9px] text-slate-500 font-sans -mt-1">pose du drone dans Rₒ</div>
+
+        <div class="flex justify-between items-center">
+          <span class="text-emerald-300">/vicon/cible/pose</span>
+          <span class="text-slate-400">geometry_msgs/PoseStamped</span>
+        </div>
+        <div class="text-[9px] text-slate-500 font-sans">pose de la cible dans Rₒ</div>
+      </div>
+
+      <div class="bg-slate-900/70 border border-slate-800 rounded-lg p-2 space-y-1 text-[10px] font-mono-tech">
+        <div class="flex items-center justify-between">
+          <span class="text-slate-300 font-sans font-semibold text-xs">Remappage fichier de lancement</span>
+          <span id="remap-status" class="text-sky-300">NOMINAL</span>
+        </div>
+        <select id="remap-profile-select" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[10px] text-sky-300">
+          <option value="nominal">Profil nominal (/tello/* &amp; /vicon/*)</option>
+          <option value="remapped">Remap plateforme (/drone/front/image_raw, /vrpn/*)</option>
+        </select>
+        <div id="remap-preview" class="text-[9px] text-slate-400 leading-snug pt-0.5">
+          /tello/image_raw → /tello/image_raw ; /vicon/tello/pose → /vicon/tello/pose
+        </div>
+      </div>
+    </div>
+
+    <!-- Onglet 3 : Deux jeux d'entrées A (Vicon) & B (Tello 10 Hz) -->
+    <div id="tab-jeux" class="hidden space-y-2.5">
+      <div class="bg-emerald-950/30 border border-emerald-500/30 rounded-lg p-2.5 space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-emerald-300">Jeu A — Vicon (hypothèses du livre)</span>
+          <span class="text-[10px] font-mono-tech text-emerald-400">v, ω (et α) filtrés</span>
+        </div>
+        <div id="jeu-a-readout" class="text-[11px] font-mono-tech text-slate-200 leading-relaxed">
+          v=(0.00, 0.00, 0.00) • ω=(0.000, 0.000, 0.000) • αz=0.000
+        </div>
+      </div>
+
+      <div class="bg-amber-950/30 border border-amber-500/30 rounded-lg p-2.5 space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-amber-300">Jeu B — Tello (10 Hz + ω dérivée attitude)</span>
+          <span id="telem-tick-badge" class="text-[10px] font-mono-tech text-amber-400">Tick #0 (100 ms)</span>
+        </div>
+        <div id="jeu-b-readout" class="text-[11px] font-mono-tech text-slate-200 leading-relaxed">
+          v_10Hz=(0.00, 0.00, 0.00) • ω_att=(0.000, 0.000, 0.000) • a_10Hz=(0.00, 0.00, 0.00)
+        </div>
+      </div>
+
+      <div class="bg-purple-950/30 border border-purple-500/30 rounded-lg p-2.5 space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-purple-300">Commande Active (/tello/cmd)</span>
+          <span class="text-[10px] font-mono-tech text-purple-400">ASSERVISSEMENT</span>
+        </div>
+        <div id="cmd-active-readout" class="text-[11px] font-mono-tech text-slate-200 leading-relaxed">
+          v_cmd=(0.00, 0.00, 0.00) m/s • ωz_cmd=0.000 rad/s
+        </div>
+      </div>
+
+      <div class="bg-rose-950/25 border border-rose-500/30 rounded-lg p-2.5 space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-rose-300">Écart A vs B (coût télémétrie / hypothèses)</span>
+          <span class="text-[10px] font-mono-tech text-rose-300">||A − B||</span>
+        </div>
+        <div id="ecart-ab-readout" class="text-[11px] font-mono-tech text-rose-200">
+          ||v_A − v_B|| = 0.000 m/s • ||ω_A − ω_B|| = 0.000 rad/s
+        </div>
+      </div>
+
+      <div class="space-y-2 pt-1">
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Constante filtre Vicon <span class="font-mono-tech text-sky-400">τ_f</span></span>
+            <span id="val-tau" class="font-mono-tech text-sky-300">0.050 s</span>
+          </div>
+          <input id="slider-tau" type="range" min="0.01" max="0.20" step="0.005" value="0.050" class="w-full" />
+        </div>
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Bruit coins <span class="font-mono-tech text-amber-300">cv2.aruco</span> (px)</span>
+            <span id="val-px-noise" class="font-mono-tech text-amber-300">0.8 px</span>
+          </div>
+          <input id="slider-px-noise" type="range" min="0" max="4.0" step="0.1" value="0.8" class="w-full" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Sélection de scénario de campagne -->
+    <section class="space-y-1.5 border-t border-slate-800/90 pt-2">
+      <div class="flex items-center justify-between">
+        <label class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Essai de Campagne</label>
+        <span id="scenario-duration-badge" class="text-[11px] font-mono-tech text-sky-400">Durée: 20s</span>
+      </div>
+      <select id="scenario-select" class="w-full bg-slate-900/90 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-100">
+        <option value="1">Essai 1 — Orbite Active (Parallaxe soutenue)</option>
+        <option value="2">Essai 2 — Direction Quasi Fixe (Faible parallaxe)</option>
+        <option value="3">Essai 3 — Avancement Direct vers la Cible</option>
+        <option value="4">Essai 4 — Oscillations Latérales Rapides</option>
+        <option value="5">Essai 5 — Orbite Rapide (vitesse latérale accrue)</option>
+        <option value="6">Essai 6 — Translation Oblique (vitesse constante)</option>
+        <option value="71">Essai 7a — Orbite Boucle Ouverte (R=1.5m, V=0.18m/s)</option>
+        <option value="72">Essai 7b — Orbite Boucle Ouverte (R=1.5m, V=0.32m/s)</option>
+        <option value="73">Essai 7c — Orbite Boucle Ouverte (R=2.5m, V=0.22m/s)</option>
+        <option value="74">Essai 7d — Orbite Boucle Ouverte (R=2.5m, V=0.38m/s)</option>
+      </select>
+      <div id="direct-params-box" class="hidden space-y-1 bg-slate-900/70 border border-slate-800 rounded-lg p-2 mt-1.5">
+        <label class="block text-[10px] font-semibold uppercase tracking-wider text-sky-300">
+          Avancement Direct vers la Cible (sans orbite)
+        </label>
+        <select id="direct-variant-select" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] font-mono-tech text-slate-100">
+          <option value="0.20|V0.20">Essai 3a — Avancement direct • v = 0.20 m/s</option>
+          <option value="0.35|V0.35">Essai 3b — Avancement direct • v = 0.35 m/s</option>
+        </select>
+      </div>
+      <div id="oblique-params-box" class="hidden space-y-1 bg-slate-900/70 border border-slate-800 rounded-lg p-2 mt-1.5">
+        <label class="block text-[10px] font-semibold uppercase tracking-wider text-sky-300">
+          Translation Oblique (direction fixe, vitesse constante)
+        </label>
+        <select id="oblique-variant-select" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] font-mono-tech text-slate-100">
+          <option value="0.12|25|Obl25_V0.12">Essai 6a • v = 0.12 m/s • angle = 25°</option>
+          <option value="0.18|25|Obl25_V0.18">Essai 6b • v = 0.18 m/s • angle = 25°</option>
+        </select>
+      </div>
+      <div id="open-orbit-params-box" class="hidden space-y-1 bg-slate-900/70 border border-slate-800 rounded-lg p-2 mt-1.5">
+        <label class="block text-[10px] font-semibold uppercase tracking-wider text-sky-300">
+          Cas I Boucle Ouverte : Arc autour cible (ψ = θ + π)
+        </label>
+        <select id="open-orbit-variant-select" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] font-mono-tech text-slate-100">
+          <option value="1.5|0.18|R1.5_V0.18">R = 1.5 m • v = 0.18 m/s</option>
+          <option value="1.5|0.32|R1.5_V0.32">R = 1.5 m • v = 0.32 m/s</option>
+          <option value="2.5|0.22|R2.5_V0.22">R = 2.5 m • v = 0.22 m/s</option>
+          <option value="2.5|0.38|R2.5_V0.38">R = 2.5 m • v = 0.38 m/s</option>
+        </select>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Panneau Droit : Vérité Terrain & Comparaison Jeux A / B -->
+  <aside id="right-panel" class="fixed top-16 right-3 bottom-20 w-[356px] max-w-[92vw] z-20 glass-panel p-3 overflow-y-auto panel-scroll flex flex-col gap-2.5 transition-transform duration-300">
+    <div class="flex items-center justify-between">
+      <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Vérité Terrain &amp; Jeux A / B</span>
+      <span class="text-[10px] font-mono-tech text-sky-300">LOG 50 Hz</span>
+    </div>
+
+    <div class="bg-slate-950/75 border border-slate-800/90 rounded-lg p-2">
+      <div class="flex justify-between text-[11px] mb-1">
+        <span class="text-slate-300 font-medium">1. Z_i (bleu) &amp; χ_i (vert) — Vicon</span>
+        <span id="chart-val-z" class="font-mono-tech text-sky-300">2.00 m</span>
+      </div>
+      <canvas id="canvas-z" class="w-full h-24 block rounded"></canvas>
+    </div>
+
+    <div class="bg-slate-950/75 border border-slate-800/90 rounded-lg p-2">
+      <div class="flex justify-between text-[11px] mb-1">
+        <span class="text-slate-300 font-medium">2. vx_b : Jeu A (vert) vs B 10Hz (ambre)</span>
+        <span id="chart-val-vx" class="font-mono-tech text-emerald-300">0.00 / 0.00</span>
+      </div>
+      <canvas id="canvas-vx" class="w-full h-24 block rounded"></canvas>
+    </div>
+
+    <div class="bg-slate-950/75 border border-slate-800/90 rounded-lg p-2">
+      <div class="flex justify-between text-[11px] mb-1">
+        <span class="text-slate-300 font-medium">3. ωz : Jeu A (rose) vs B att. (gris)</span>
+        <span id="chart-val-wz" class="font-mono-tech text-rose-300">0.00 / 0.00</span>
+      </div>
+      <canvas id="canvas-wz" class="w-full h-24 block rounded"></canvas>
+    </div>
+
+    <div class="bg-slate-950/75 border border-slate-800/90 rounded-lg p-2">
+      <div class="flex justify-between text-[11px] mb-1">
+        <span class="text-slate-300 font-medium">4. Écart ||ω_A − ω_B|| (violet)</span>
+        <span id="chart-val-az" class="font-mono-tech text-purple-300">0.000 rad/s</span>
+      </div>
+      <canvas id="canvas-az" class="w-full h-24 block rounded"></canvas>
+    </div>
+  </aside>
+
+  <!-- Barre Temporelle Inférieure & Export CSV -->
+  <footer id="bottom-bar" class="fixed bottom-3 left-3 right-3 z-20 glass-panel px-3.5 py-2 flex flex-wrap items-center gap-3">
+    <div class="flex items-center gap-1.5">
+      <button id="btn-play" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs transition">Pause</button>
+      <button id="btn-reset" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs border border-slate-700 transition">Nouvel Essai</button>
+    </div>
+
+    <div class="flex items-center gap-1 text-[11px] font-mono-tech">
+      <button data-speed="0.5" class="speed-btn px-2 py-1 rounded bg-slate-800/80 text-slate-400 hover:text-white">0.5×</button>
+      <button data-speed="1" class="speed-btn px-2 py-1 rounded bg-sky-500/25 text-sky-300 border border-sky-400/50">1×</button>
+      <button data-speed="2" class="speed-btn px-2 py-1 rounded bg-slate-800/80 text-slate-400 hover:text-white">2×</button>
+    </div>
+
+    <div class="flex-1 min-w-[160px] flex items-center gap-2.5">
+      <span id="time-current" class="text-xs font-mono-tech text-sky-300 w-14">0.00s</span>
+      <input id="timeline-scrubber" type="range" min="0" max="20" step="0.01" value="0" class="w-full" />
+      <span id="time-total" class="text-xs font-mono-tech text-slate-400 w-14 text-right">20.00s</span>
+    </div>
+
+    <button id="btn-export-csv" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/40 font-semibold text-xs transition">
+      Exporter CSV (Vérité + A + B)
+    </button>
+  </footer>
+
+  <div id="toast-msg" class="fixed top-16 left-1/2 -translate-x-1/2 z-30 hidden px-4 py-2 rounded-full bg-slate-900/95 border border-emerald-400/50 text-xs font-medium text-emerald-300 shadow-lg"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const DT = 0.01;
+      const TELLO_TELEM_PERIOD = 0.10; // 10 Hz télémétrie Tello (Jeu B)
+      const VICON_BOUNDS = { xMin: -2.0, xMax: 2.0, yMin: -2.0, yMax: 2.0, zMin: 0.0, zMax: 3.0 };
+
+      const TAG_PRIMARY = [1.20, 0.00, 1.35];
+      const MULTI_TAGS_VICON = [
+        [1.20,  0.00, 1.35],
+        [1.20, -0.45, 1.35],
+        [1.20,  0.00, 1.80]
+      ];
+      const TAG_HALF_SIZE = 0.17;
+
+      const R_CB = [
+        [ 0.0, -1.0,  0.0],
+        [ 0.0,  0.0, -1.0],
+        [ 1.0,  0.0,  0.0]
+      ];
+      const T_BC = [0.08, 0.00, 0.01];
+      const CAM_K = { fx: 920.0, fy: 920.0, cx: 640.0, cy: 360.0 };
+      const CAM_W = 1280;
+      const CAM_H = 720;
+      const TELLO_MAX_X = 0.85;
+      const TELLO_MAX_Y = 0.62;
+
+      const SCENARIO_INFO = {
+        1: { name: "Campagne04_Essai1_Orbite", duration: 20.0 },
+        2: { name: "Campagne04_Essai2_DirFixe", duration: 20.0 },
+        3: { name: "Campagne04_Essai3_AvancementDirect", duration: 20.0 },
+        4: { name: "Campagne04_Essai4_Oscillations", duration: 20.0 },
+        5: { name: "Campagne04_Essai5_OrbiteRapide", duration: 20.0 },
+        6: { name: "Campagne04_Essai6_TranslationOblique", duration: 20.0 },
+        71: { name: "Essai7_OrbiteBoucleOuverte_R1.5_V0.18", duration: 20.0 },
+        72: { name: "Essai7_OrbiteBoucleOuverte_R1.5_V0.32", duration: 20.0 },
+        73: { name: "Essai7_OrbiteBoucleOuverte_R2.5_V0.22", duration: 20.0 },
+        74: { name: "Essai7_OrbiteBoucleOuverte_R2.5_V0.38", duration: 20.0 }
+      };
+
+      function viconToThree(x, y, z, out = new THREE.Vector3()) {
+        return out.set(x, z, -y);
+      }
+
+      function wrapAngle(a) {
+        let res = (a + Math.PI) % (2 * Math.PI);
+        if (res < 0) res += 2 * Math.PI;
+        return res - Math.PI;
+      }
+
+      function randn() {
+        let u = 0, v = 0;
+        while (u === 0) u = Math.random();
+        while (v === 0) v = Math.random();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+      }
+
+      function matVecMul(M, v) {
+        return [
+          M[0][0] * v[0] + M[0][1] * v[1] + M[0][2] * v[2],
+          M[1][0] * v[0] + M[1][1] * v[1] + M[1][2] * v[2],
+          M[2][0] * v[0] + M[2][1] * v[1] + M[2][2] * v[2]
+        ];
+      }
+
+      function transpose3(M) {
+        return [
+          [M[0][0], M[1][0], M[2][0]],
+          [M[0][1], M[1][1], M[2][1]],
+          [M[0][2], M[1][2], M[2][2]]
+        ];
+      }
+
+      function rotBodyToWorld(yaw) {
+        const c = Math.cos(yaw);
+        const s = Math.sin(yaw);
+        return [
+          [c, -s, 0.0],
+          [s,  c, 0.0],
+          [0.0, 0.0, 1.0]
+        ];
+      }
+
+      const state = {
+        running: true,
+        speed: 1.0,
+        simTime: 0.0,
+        scenario: 1,
+        directApproachSpeed: 0.25,
+        directVariant: "V0.25",
+        obliqueSpeed: 0.12,
+        obliqueAngleDeg: 25,
+        obliqueVariant: "Obl25_V0.12",
+        openOrbitRadius: 1.5,
+        openOrbitSpeed: 0.18,
+        openOrbitVariant: "R1.5_V0.18",
+        targetMode: "single",
+        remapProfile: "nominal",
+        filterTau: 0.050,
+        pxNoiseStd: 0.8,
+        epureMode: false,
+        activeTab: "cible",
+
+        posVicon: [-0.80, 0.00, 1.35],
+        prevPosVicon: [-0.80, 0.00, 1.35],
+        yaw: 0.0,
+        prevYaw: 0.0,
+
+        // Jeu A (Vicon filtré) : v, ω (et α)
+        velWorldA: [0.0, 0.0, 0.0],
+        velBodyA: [0.0, 0.0, 0.0],
+        omegaBodyA: [0.0, 0.0, 0.0],
+        prevOmegaBodyA: [0.0, 0.0, 0.0],
+        alphaBodyA: [0.0, 0.0, 0.0],
+
+        // Vérité terrain Z_i, chi_i & cv2.aruco
+        zVicon: 2.0,
+        chiVicon: 0.5,
+        sTrue: [0.0, 0.0],
+        sMeas: [0.0, 0.0],
+        centerPx: [640.0, 360.0],
+        cornersPx: [],
+        tagVisible: true,
+
+        // Commande active envoyée au drone (/tello/cmd)
+        vBodyCmd: [0.0, 0.0, 0.0],
+        yawRateCmd: 0.0,
+
+        // Jeu B (Tello 10 Hz + ω dérivée de l'attitude)
+        telemTimer: 0.0,
+        telemTick10Hz: 0,
+        prevTelemYaw: 0.0,
+        telemBuffer: [],
+        velBodyB: [0.0, 0.0, 0.0],
+        attB: [0.0, 0.0, 0.0],
+        accelBodyB: [0.0, 0.0, 0.0],
+        omegaBodyB: [0.0, 0.0, 0.0],
+
+        bagMsgCount: 0,
+        history: [],
+        stepCount: 0,
+        activeView: "arena",
+        camTransition: {
+          active: false, elapsed: 0.0, duration: 0.75,
+          startPos: new THREE.Vector3(), endPos: new THREE.Vector3(),
+          startTarget: new THREE.Vector3(), endTarget: new THREE.Vector3()
+        }
+      };
+
+      function worldPointToCam(pWorld) {
+        const R_ob = transpose3(rotBodyToWorld(state.yaw));
+        const diffO = [
+          pWorld[0] - state.posVicon[0],
+          pWorld[1] - state.posVicon[1],
+          pWorld[2] - state.posVicon[2]
+        ];
+        const pBodyRel = matVecMul(R_ob, diffO);
+        const pBodyCam = [
+          pBodyRel[0] - T_BC[0],
+          pBodyRel[1] - T_BC[1],
+          pBodyRel[2] - T_BC[2]
+        ];
+        return matVecMul(R_CB, pBodyCam);
+      }
+
+      function projectWorldToPx(pWorld) {
+        const pCam = worldPointToCam(pWorld);
+        const Zc = Math.max(0.15, pCam[2]);
+        const x = pCam[0] / Zc;
+        const y = pCam[1] / Zc;
+        return {
+          x, y, Zc,
+          u: CAM_K.fx * x + CAM_K.cx,
+          v: CAM_K.fy * y + CAM_K.cy
+        };
+      }
+
+      function updateGroundTruthAndAruco() {
+        const beta = DT / (Math.max(0.005, state.filterTau) + DT);
+
+        // Vérité terrain : v et ω par dérivation filtrée de la pose Vicon (+ α)
+        const vxRaw = (state.posVicon[0] - state.prevPosVicon[0]) / DT;
+        const vyRaw = (state.posVicon[1] - state.prevPosVicon[1]) / DT;
+        const vzRaw = (state.posVicon[2] - state.prevPosVicon[2]) / DT;
+
+        state.velWorldA[0] += beta * (vxRaw - state.velWorldA[0]);
+        state.velWorldA[1] += beta * (vyRaw - state.velWorldA[1]);
+        state.velWorldA[2] += beta * (vzRaw - state.velWorldA[2]);
+
+        const R_ob = transpose3(rotBodyToWorld(state.yaw));
+        state.velBodyA = matVecMul(R_ob, state.velWorldA);
+
+        const wzRaw = wrapAngle(state.yaw - state.prevYaw) / DT;
+        state.prevOmegaBodyA = [state.omegaBodyA[0], state.omegaBodyA[1], state.omegaBodyA[2]];
+        state.omegaBodyA[0] = 0.0;
+        state.omegaBodyA[1] = 0.0;
+        state.omegaBodyA[2] += beta * (wzRaw - state.omegaBodyA[2]);
+
+        const alphazRaw = (state.omegaBodyA[2] - state.prevOmegaBodyA[2]) / DT;
+        state.alphaBodyA[0] = 0.0;
+        state.alphaBodyA[1] = 0.0;
+        state.alphaBodyA[2] += beta * (alphazRaw - state.alphaBodyA[2]);
+
+        state.prevPosVicon = [state.posVicon[0], state.posVicon[1], state.posVicon[2]];
+        state.prevYaw = state.yaw;
+
+        // Z_i et chi_i calculés à partir des poses Vicon (formules section 03)
+        const centerProj = projectWorldToPx(TAG_PRIMARY);
+        state.zVicon = centerProj.Zc;
+        state.chiVicon = 1.0 / centerProj.Zc;
+        state.sTrue = [centerProj.x, centerProj.y];
+
+        const inFov = centerProj.Zc > 0.25 && Math.abs(centerProj.x) <= TELLO_MAX_X && Math.abs(centerProj.y) <= TELLO_MAX_Y;
+        state.tagVisible = inFov;
+
+        if (inFov) {
+          const sigmaNormX = state.pxNoiseStd / CAM_K.fx;
+          const sigmaNormY = state.pxNoiseStd / CAM_K.fy;
+          const xm = centerProj.x + randn() * sigmaNormX;
+          const ym = centerProj.y + randn() * sigmaNormY;
+          state.sMeas = [xm, ym];
+          state.centerPx = [
+            CAM_K.fx * xm + CAM_K.cx + randn() * state.pxNoiseStd * 0.4,
+            CAM_K.fy * ym + CAM_K.cy + randn() * state.pxNoiseStd * 0.4
+          ];
+
+          const [tx, ty, tz] = TAG_PRIMARY;
+          const corners3D = [
+            [tx, ty - TAG_HALF_SIZE, tz + TAG_HALF_SIZE],
+            [tx, ty + TAG_HALF_SIZE, tz + TAG_HALF_SIZE],
+            [tx, ty + TAG_HALF_SIZE, tz - TAG_HALF_SIZE],
+            [tx, ty - TAG_HALF_SIZE, tz - TAG_HALF_SIZE]
+          ];
+          state.cornersPx = corners3D.map((pt) => {
+            const p = projectWorldToPx(pt);
+            return [
+              p.u + randn() * state.pxNoiseStd,
+              p.v + randn() * state.pxNoiseStd
+            ];
+          });
+        }
+      }
+
+      function updateTelemetryB10Hz() {
+        const axBodyTrue = (state.velBodyA[0] - (state.history.length ? state.history[state.history.length - 1].vxBodyA : state.velBodyA[0])) / DT;
+        const ayBodyTrue = (state.velBodyA[1] - (state.history.length ? state.history[state.history.length - 1].vyBodyA : state.velBodyA[1])) / DT;
+        const azBodyTrue = (state.velBodyA[2] - (state.history.length ? state.history[state.history.length - 1].vzBodyA : state.velBodyA[2])) / DT;
+
+        const raw = {
+          vx: state.velBodyA[0] + randn() * 0.025,
+          vy: state.velBodyA[1] + randn() * 0.025,
+          vz: state.velBodyA[2] + randn() * 0.020,
+          roll: randn() * 0.008,
+          pitch: randn() * 0.008,
+          yaw: wrapAngle(state.yaw + randn() * 0.012),
+          ax: axBodyTrue + randn() * 0.09,
+          ay: ayBodyTrue + randn() * 0.09,
+          az: azBodyTrue + randn() * 0.09
+        };
+        state.telemBuffer.push(raw);
+        if (state.telemBuffer.length > 5) state.telemBuffer.shift();
+
+        state.telemTimer += DT;
+        if (state.telemTimer + 1e-9 >= TELLO_TELEM_PERIOD) {
+          state.telemTimer -= TELLO_TELEM_PERIOD;
+          state.telemTick10Hz += 1;
+          const s = state.telemBuffer[0] || raw;
+          const wzDeriv = state.telemTick10Hz > 1
+            ? wrapAngle(s.yaw - state.prevTelemYaw) / TELLO_TELEM_PERIOD
+            : 0.0;
+          state.prevTelemYaw = s.yaw;
+          state.velBodyB = [s.vx, s.vy, s.vz];
+          state.attB = [s.roll, s.pitch, s.yaw];
+          state.accelBodyB = [s.ax, s.ay, s.az];
+          state.omegaBodyB = [0.0, 0.0, wzDeriv];
+        }
+      }
+
+      function getEssai7Params(sc) {
+        if (sc === 71) return { R: 1.5, v: 0.18 };
+        if (sc === 72) return { R: 1.5, v: 0.32 };
+        if (sc === 73) return { R: 2.5, v: 0.22 };
+        if (sc === 74) return { R: 2.5, v: 0.38 };
+        return null;
+      }
+
+      function computeBodyCommand(t) {
+        const xNorm = state.sTrue[0];
+        const yNorm = state.sTrue[1];
+        const zRef = 2.0;
+        let vBodyCmd = [0.0, 0.0, 0.0];
+        let yawRateCmd = 0.0;
+
+        // Asservissement visuel de maintien de la cible dans le champ caméra (|x| <= 0.85, |y| <= 0.62)
+        const yawAlign = Math.atan2(TAG_PRIMARY[1] - state.posVicon[1], TAG_PRIMARY[0] - state.posVicon[0]);
+        const yawErr = wrapAngle(yawAlign - state.yaw);
+
+        if (state.scenario === 1) {
+          const vxBody = 0.8 * (state.zVicon - zRef);
+          const vyBody = -0.45;
+          const vzBody = -1.6 * yNorm * state.zVicon;
+          yawRateCmd = -2.4 * xNorm + 1.6 * yawErr + (vyBody / Math.max(0.6, state.zVicon));
+          vBodyCmd = [vxBody, vyBody, vzBody];
+        } else if (state.scenario === 2) {
+          vBodyCmd = [0.06 * Math.cos(0.30 * t), -0.03 * Math.cos(0.15 * t), -0.8 * yNorm * state.zVicon];
+          yawRateCmd = -1.8 * xNorm + 1.4 * yawErr;
+        } else if (state.scenario === 3) {
+          const dx = TAG_PRIMARY[0] - state.posVicon[0];
+          const dy = TAG_PRIMARY[1] - state.posVicon[1];
+          const dz = TAG_PRIMARY[2] - state.posVicon[2];
+          const dist = Math.hypot(dx, dy, dz);
+          const stopDist = 0.55;
+          const speedScale = dist > stopDist ? Math.min(1.0, (dist - stopDist) / 0.4) : 0.0;
+          const dirWorld = dist > 1e-6 ? [dx / dist, dy / dist, dz / dist] : [0.0, 0.0, 0.0];
+          const vWorldDirect = [
+            dirWorld[0] * state.directApproachSpeed * speedScale,
+            dirWorld[1] * state.directApproachSpeed * speedScale,
+            dirWorld[2] * state.directApproachSpeed * speedScale
+          ];
+          const R_ob = transpose3(rotBodyToWorld(state.yaw));
+          vBodyCmd = matVecMul(R_ob, vWorldDirect);
+          yawRateCmd = 2.6 * yawErr - 1.5 * xNorm;
+        } else if (state.scenario === 4) {
+          const omegaOsc = 2.0 * Math.PI * 0.85, ampY = 0.65;
+          const xDes = TAG_PRIMARY[0] - 2.0;
+          const yDes = TAG_PRIMARY[1] + ampY * Math.sin(omegaOsc * t);
+          const zDes = TAG_PRIMARY[2] + 0.12 * Math.cos(omegaOsc * t);
+          const vyDes = ampY * omegaOsc * Math.cos(omegaOsc * t);
+          const vzDes = -0.12 * omegaOsc * Math.sin(omegaOsc * t);
+          const R_ob = transpose3(rotBodyToWorld(state.yaw));
+          vBodyCmd = matVecMul(R_ob, [2.0 * (xDes - state.posVicon[0]), vyDes + 2.0 * (yDes - state.posVicon[1]), vzDes + 2.0 * (zDes - state.posVicon[2])]);
+          yawRateCmd = 2.6 * yawErr - 1.5 * xNorm;
+        } else if (state.scenario === 5) {
+          // Orbite rapide : vitesse latérale plus élevée (-0.82 m/s) pour accroître l'excitation sigma
+          const vxBody = 0.9 * (state.zVicon - zRef);
+          const vyBody = -0.82;
+          const vzBody = -1.8 * yNorm * state.zVicon;
+          yawRateCmd = -2.6 * xNorm + 1.8 * yawErr + (vyBody / Math.max(0.6, state.zVicon));
+          vBodyCmd = [vxBody, vyBody, vzBody];
+        } else if (state.scenario === 6) {
+          // Cas II : direction de vitesse fixe (translation oblique à vitesse constante)
+          const rad = (state.obliqueAngleDeg * Math.PI) / 180.0;
+          const vWorldObl = [
+            state.obliqueSpeed * Math.cos(rad),
+            state.obliqueSpeed * Math.sin(rad),
+            0.0
+          ];
+          const R_ob = transpose3(rotBodyToWorld(state.yaw));
+          vBodyCmd = matVecMul(R_ob, vWorldObl);
+          yawRateCmd = 1.6 * yawErr - 1.2 * xNorm;
+        } else if (getEssai7Params(state.scenario)) {
+          // Cas I en boucle ouverte : arc de cercle de rayon R autour de la cible, nez pointé vers elle (ψ = θ + π)
+          const p7 = getEssai7Params(state.scenario);
+          const R = Math.max(0.5, p7.R);
+          const omegaOrb = p7.v / R;
+          vBodyCmd = [0.0, -p7.v, 0.0];
+          yawRateCmd = omegaOrb;
+        }
+
+        return {
+          vBodyCmd: [
+            Math.max(-1.6, Math.min(1.6, vBodyCmd[0])),
+            Math.max(-1.6, Math.min(1.6, vBodyCmd[1])),
+            Math.max(-1.6, Math.min(1.6, vBodyCmd[2]))
+          ],
+          yawRateCmd: Math.max(-1.8, Math.min(1.8, yawRateCmd))
+        };
+      }
+
+      function resetSimulation(keepView = true) {
+        const info = SCENARIO_INFO[state.scenario];
+        state.simTime = 0.0;
+        state.stepCount = 0;
+        state.bagMsgCount = 0;
+        state.history = [];
+        state.telemTimer = 0.0;
+        state.telemTick10Hz = 0;
+        state.telemBuffer = [];
+
+        let initPos = [TAG_PRIMARY[0] - 2.0, TAG_PRIMARY[1], TAG_PRIMARY[2]];
+        let initYaw = 0.0;
+
+        if (state.scenario === 6) {
+          initPos = [-1.45, -0.55, 1.35];
+          initYaw = Math.atan2(TAG_PRIMARY[1] - initPos[1], TAG_PRIMARY[0] - initPos[0]);
+        } else
+        if (getEssai7Params(state.scenario)) {
+          const p7 = getEssai7Params(state.scenario);
+          const theta0 = Math.PI;
+          initPos = [
+            TAG_PRIMARY[0] + p7.R * Math.cos(theta0),
+            TAG_PRIMARY[1] + p7.R * Math.sin(theta0),
+            TAG_PRIMARY[2]
+          ];
+          initYaw = wrapAngle(theta0 + Math.PI);
+        }
+        state.posVicon = [initPos[0], initPos[1], initPos[2]];
+        state.prevPosVicon = [initPos[0], initPos[1], initPos[2]];
+        state.yaw = initYaw;
+        state.prevYaw = initYaw;
+
+        state.velWorldA = [0.0, 0.0, 0.0];
+        state.velBodyA = [0.0, 0.0, 0.0];
+        state.omegaBodyA = [0.0, 0.0, 0.0];
+        state.prevOmegaBodyA = [0.0, 0.0, 0.0];
+        state.alphaBodyA = [0.0, 0.0, 0.0];
+
+        updateGroundTruthAndAruco();
+        updateTelemetryB10Hz();
+        trailPoints.length = 0;
+
+        const scrubber = document.getElementById("timeline-scrubber");
+        scrubber.max = info.duration.toFixed(2);
+        scrubber.value = "0";
+        document.getElementById("time-total").textContent = `${info.duration.toFixed(2)}s`;
+        document.getElementById("scenario-duration-badge").textContent = `Durée: ${info.duration.toFixed(0)}s`;
+
+        if (!keepView) switchCameraView("arena", false);
+        updateUIReadouts();
+        drawAllCharts();
+      }
+
+      function stepPhysics100Hz() {
+        const info = SCENARIO_INFO[state.scenario];
+        if (state.simTime >= info.duration) {
+          state.running = false;
+          document.getElementById("btn-play").textContent = "Lecture";
+          return;
+        }
+
+        const { vBodyCmd, yawRateCmd } = computeBodyCommand(state.simTime);
+        state.vBodyCmd = [vBodyCmd[0], vBodyCmd[1], vBodyCmd[2]];
+        state.yawRateCmd = yawRateCmd;
+        const vWorldCmd = matVecMul(rotBodyToWorld(state.yaw), vBodyCmd);
+        const isEssai7 = Boolean(getEssai7Params(state.scenario));
+        const actGain = isEssai7 ? 1.0 : (DT / (0.06 + DT));
+        for (let i = 0; i < 3; i++) {
+          state.posVicon[i] += (actGain * vWorldCmd[i]) * DT;
+        }
+        state.yaw = wrapAngle(state.yaw + yawRateCmd * DT);
+
+        state.posVicon[0] = Math.max(VICON_BOUNDS.xMin + 0.15, Math.min(VICON_BOUNDS.xMax - 0.15, state.posVicon[0]));
+        state.posVicon[1] = Math.max(VICON_BOUNDS.yMin + 0.15, Math.min(VICON_BOUNDS.yMax - 0.15, state.posVicon[1]));
+        state.posVicon[2] = Math.max(0.20, Math.min(VICON_BOUNDS.zMax - 0.15, state.posVicon[2]));
+
+        updateGroundTruthAndAruco();
+        updateTelemetryB10Hz();
+
+        // Comptage indicatif des messages rosbag2 (Vicon 100 Hz + image/cmd + télémétrie 10 Hz)
+        state.bagMsgCount += 3 + (state.stepCount % 10 === 0 ? 3 : 0);
+
+        state.simTime = Math.min(info.duration, state.simTime + DT);
+        state.stepCount += 1;
+
+        const dwNorm = Math.abs(state.omegaBodyA[2] - state.omegaBodyB[2]);
+        if (state.stepCount % 2 === 0 || state.simTime >= info.duration) {
+          state.history.push({
+            t: Number(state.simTime.toFixed(2)),
+            zVicon: Number(state.zVicon.toFixed(4)),
+            chiVicon: Number(state.chiVicon.toFixed(5)),
+            xMeas: Number(state.sMeas[0].toFixed(5)),
+            yMeas: Number(state.sMeas[1].toFixed(5)),
+            uCenter: Number(state.centerPx[0].toFixed(2)),
+            vCenter: Number(state.centerPx[1].toFixed(2)),
+            xRo: Number(state.posVicon[0].toFixed(4)),
+            yRo: Number(state.posVicon[1].toFixed(4)),
+            zRo: Number(state.posVicon[2].toFixed(4)),
+            yawRo: Number(state.yaw.toFixed(4)),
+            vxCmd: Number(state.vBodyCmd[0].toFixed(4)),
+            vyCmd: Number(state.vBodyCmd[1].toFixed(4)),
+            vzCmd: Number(state.vBodyCmd[2].toFixed(4)),
+            wzCmd: Number(state.yawRateCmd.toFixed(4)),
+            vxBodyA: Number(state.velBodyA[0].toFixed(4)),
+            vyBodyA: Number(state.velBodyA[1].toFixed(4)),
+            vzBodyA: Number(state.velBodyA[2].toFixed(4)),
+            wxBodyA: Number(state.omegaBodyA[0].toFixed(4)),
+            wyBodyA: Number(state.omegaBodyA[1].toFixed(4)),
+            wzBodyA: Number(state.omegaBodyA[2].toFixed(4)),
+            alphazBodyA: Number(state.alphaBodyA[2].toFixed(4)),
+            telemTick10Hz: state.telemTick10Hz,
+            vxBodyB10Hz: Number(state.velBodyB[0].toFixed(4)),
+            vyBodyB10Hz: Number(state.velBodyB[1].toFixed(4)),
+            vzBodyB10Hz: Number(state.velBodyB[2].toFixed(4)),
+            yawB10Hz: Number(state.attB[2].toFixed(4)),
+            wzBodyB10Hz: Number(state.omegaBodyB[2].toFixed(4)),
+            axBodyB10Hz: Number(state.accelBodyB[0].toFixed(4)),
+            ayBodyB10Hz: Number(state.accelBodyB[1].toFixed(4)),
+            azBodyB10Hz: Number(state.accelBodyB[2].toFixed(4)),
+            dwNorm: Number(dwNorm.toFixed(4)),
+            tagVisible: state.tagVisible ? 1 : 0
+          });
+        }
+      }
+
+      // Scène Three.js
+      const container = document.getElementById("scene-container");
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x070b13);
+      scene.fog = new THREE.FogExp2(0x070b13, 0.04);
+
+      const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.04, 50);
+      viconToThree(-2.8, -2.8, 2.3, camera.position);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      container.appendChild(renderer.domElement);
+
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      viconToThree(0.2, 0.0, 1.35, controls.target);
+
+      scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.95));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
+      viconToThree(2.2, -2.0, 4.5, dirLight.position);
+      scene.add(dirLight);
+
+      const floorMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(4, 4),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85, metalness: 0.15 })
+      );
+      floorMesh.rotation.x = -Math.PI / 2;
+      scene.add(floorMesh);
+
+      const gridHelper = new THREE.GridHelper(4, 16, 0x38bdf8, 0x1e293b);
+      gridHelper.position.y = 0.002;
+      scene.add(gridHelper);
+
+      const cageLines = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(4, 3, 4)),
+        new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.65 })
+      );
+      viconToThree(0, 0, 1.5, cageLines.position);
+      scene.add(cageLines);
+
+      function addAxisArrow(dirVicon, colorHex, len = 0.55) {
+        const d = viconToThree(dirVicon[0], dirVicon[1], dirVicon[2]).normalize();
+        scene.add(new THREE.ArrowHelper(d, new THREE.Vector3(0, 0.01, 0), len, colorHex, 0.11, 0.07));
+      }
+      addAxisArrow([1, 0, 0], 0xef4444);
+      addAxisArrow([0, 1, 0], 0x22c55e);
+      addAxisArrow([0, 0, 1], 0x3b82f6);
+
+      function buildAprilTagTexture() {
+        const canvas = document.createElement("canvas");
+        canvas.width = 256;
+        canvas.height = 256;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(0, 0, 256, 256);
+        const pad = 22;
+        const cell = (256 - 2 * pad) / 8;
+        const matrix = [
+          [1,1,1,1,1,1,1,1],
+          [1,0,1,1,0,1,0,1],
+          [1,1,0,1,1,0,0,1],
+          [1,0,0,1,0,1,1,1],
+          [1,1,1,0,1,0,1,1],
+          [1,0,1,0,0,1,0,1],
+          [1,1,0,1,1,1,0,1],
+          [1,1,1,1,1,1,1,1]
+        ];
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            ctx.fillStyle = matrix[r][c] ? "#090d16" : "#f8fafc";
+            ctx.fillRect(pad + c * cell, pad + r * cell, Math.ceil(cell), Math.ceil(cell));
+          }
+        }
+        return new THREE.CanvasTexture(canvas);
+      }
+      const sharedTagTex = buildAprilTagTexture();
+
+      const tagsGroup = new THREE.Group();
+      scene.add(tagsGroup);
+      const extraTagMeshes = [];
+
+      const primaryThree = viconToThree(TAG_PRIMARY[0], TAG_PRIMARY[1], TAG_PRIMARY[2]);
+      const primaryFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.34, 0.34),
+        new THREE.MeshBasicMaterial({ map: sharedTagTex })
+      );
+      primaryFace.rotation.y = -Math.PI / 2;
+      primaryFace.position.set(primaryThree.x - 0.012, primaryThree.y, primaryThree.z);
+      tagsGroup.add(primaryFace);
+
+      const poleMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.018, 0.022, primaryThree.y, 12),
+        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 })
+      );
+      poleMesh.position.set(primaryThree.x + 0.02, primaryThree.y / 2, primaryThree.z);
+      tagsGroup.add(poleMesh);
+
+      for (let i = 1; i < MULTI_TAGS_VICON.length; i++) {
+        const pt = MULTI_TAGS_VICON[i];
+        const p3 = viconToThree(pt[0], pt[1], pt[2]);
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.26, 0.26),
+          new THREE.MeshBasicMaterial({ map: sharedTagTex })
+        );
+        m.rotation.y = -Math.PI / 2;
+        m.position.set(p3.x - 0.012, p3.y, p3.z);
+        m.visible = false;
+        tagsGroup.add(m);
+        extraTagMeshes.push(m);
+      }
+
+      const droneRoot = new THREE.Group();
+      const droneBody = new THREE.Group();
+      droneRoot.add(droneBody);
+
+      const whiteHullMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.15 });
+      const darkHullMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.45 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3 });
+
+      const topShell = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.032, 0.11), whiteHullMat);
+      topShell.position.y = 0.016;
+      droneBody.add(topShell);
+
+      const droneLedMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+      const droneLed = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 10), droneLedMat);
+      droneLed.position.set(0.072, 0.035, 0);
+      droneBody.add(droneLed);
+
+      const rotors = [];
+      const armAngles = [Math.PI / 4, (3 * Math.PI) / 4, (-3 * Math.PI) / 4, -Math.PI / 4];
+      armAngles.forEach((ang, idx) => {
+        const mx = Math.cos(ang) * 0.145;
+        const mz = Math.sin(ang) * 0.145;
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.014, 0.018), darkHullMat);
+        arm.position.set(mx * 0.5, 0.004, mz * 0.5);
+        arm.rotation.y = -ang;
+        droneBody.add(arm);
+
+        const propGroup = new THREE.Group();
+        propGroup.position.set(mx, 0.024, mz);
+        propGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.003, 0.011), accentMat));
+        propGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.003, 0.095), whiteHullMat));
+        droneBody.add(propGroup);
+        rotors.push({ mesh: propGroup, dir: idx % 2 === 0 ? 1 : -1 });
+      });
+
+      droneRoot.scale.setScalar(1.35);
+      scene.add(droneRoot);
+
+      const trailPoints = [];
+      const trailLine = new THREE.Line(
+        new THREE.BufferGeometry(),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 })
+      );
+      scene.add(trailLine);
+
+      // Aperçu cv2.aruco & 4 graphiques
+      const arucoCanvas = document.getElementById("aruco-preview-canvas");
+      function drawArucoPreview() {
+        if (!arucoCanvas) return;
+        const rect = arucoCanvas.getBoundingClientRect();
+        const w = Math.max(120, Math.floor(rect.width));
+        const h = Math.max(80, Math.floor(rect.height));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (arucoCanvas.width !== w * dpr || arucoCanvas.height !== h * dpr) {
+          arucoCanvas.width = w * dpr;
+          arucoCanvas.height = h * dpr;
+        }
+        const ctx = arucoCanvas.getContext("2d");
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.strokeStyle = "rgba(148,163,184,0.14)";
+        ctx.beginPath();
+        ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
+        ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
+        ctx.stroke();
+
+        if (!state.tagVisible || state.cornersPx.length < 4) {
+          ctx.fillStyle = "#fb7185";
+          ctx.font = "11px 'JetBrains Mono', monospace";
+          ctx.fillText("tag36h11 hors champ (cv2.aruco)", 10, h / 2);
+          ctx.restore();
+          return;
+        }
+
+        const sx = w / CAM_W;
+        const sy = h / CAM_H;
+        // Ordonner les 4 coins (haut-gauche, haut-droite, bas-droite, bas-gauche) dans le plan image
+        const ptsSorted = state.cornersPx.map(([u, v], origIdx) => ({ u, v, origIdx }));
+        ptsSorted.sort((a, b) => a.v - b.v);
+        const topTwo = ptsSorted.slice(0, 2).sort((a, b) => a.u - b.u);
+        const botTwo = ptsSorted.slice(2, 4).sort((a, b) => a.u - b.u);
+        const orderedCorners = [topTwo[0], topTwo[1], botTwo[1], botTwo[0]];
+
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        orderedCorners.forEach((pt, idx) => {
+          const px = pt.u * sx, py = pt.v * sy;
+          if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+        ctx.stroke();
+
+        orderedCorners.forEach((pt, idx) => {
+          const px = pt.u * sx, py = pt.v * sy;
+          ctx.fillStyle = "#fbbf24";
+          ctx.beginPath();
+          ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = "9px 'JetBrains Mono', monospace";
+          ctx.fillText(`c${idx}`, px + 4, py - 2);
+        });
+
+        const [cu, cv] = state.centerPx;
+        ctx.fillStyle = "#38bdf8";
+        ctx.beginPath();
+        ctx.arc(cu * sx, cv * sy, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      const chartCanvases = {
+        z: document.getElementById("canvas-z"),
+        vx: document.getElementById("canvas-vx"),
+        wz: document.getElementById("canvas-wz"),
+        az: document.getElementById("canvas-az")
+      };
+
+      function drawDualChart(canvas, keyA, keyB, colorA, colorB, fillA, unitSuffix, allowNegative = false) {
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(120, Math.floor(rect.width));
+        const h = Math.max(60, Math.floor(rect.height));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+        }
+        const ctx = canvas.getContext("2d");
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+        ctx.lineWidth = 1;
+        for (let gy = 1; gy <= 3; gy++) {
+          const yPos = (h * gy) / 4;
+          ctx.beginPath(); ctx.moveTo(0, yPos); ctx.lineTo(w, yPos); ctx.stroke();
+        }
+
+        const hist = state.history;
+        if (hist.length < 2) {
+          ctx.fillStyle = "rgba(148, 163, 184, 0.5)";
+          ctx.font = "10px 'JetBrains Mono', monospace";
+          ctx.fillText("En attente...", 8, h / 2);
+          ctx.restore();
+          return;
+        }
+
+        let yMin = Infinity, yMax = -Infinity;
+        for (let i = 0; i < hist.length; i++) {
+          const va = hist[i][keyA];
+          if (Number.isFinite(va)) { yMin = Math.min(yMin, va); yMax = Math.max(yMax, va); }
+          if (keyB) {
+            const vb = hist[i][keyB];
+            if (Number.isFinite(vb)) { yMin = Math.min(yMin, vb); yMax = Math.max(yMax, vb); }
+          }
+        }
+        if (!allowNegative) yMin = Math.min(0, yMin);
+        else {
+          const absBound = Math.max(0.05, Math.abs(yMin), Math.abs(yMax));
+          yMin = -absBound; yMax = absBound;
+        }
+        const span = Math.max(0.05, yMax - yMin);
+        yMin -= span * 0.08; yMax += span * 0.12;
+
+        const maxDur = SCENARIO_INFO[state.scenario].duration;
+        const mapX = (tVal) => Math.max(0, Math.min(w, (tVal / maxDur) * w));
+        const mapY = (v) => h - 4 - Math.max(0, Math.min(1, (v - yMin) / (yMax - yMin))) * (h - 8);
+
+        if (keyB) {
+          ctx.beginPath();
+          ctx.moveTo(mapX(hist[0].t), mapY(hist[0][keyB]));
+          for (let i = 1; i < hist.length; i++) ctx.lineTo(mapX(hist[i].t), mapY(hist[i][keyB]));
+          ctx.strokeStyle = colorB; ctx.lineWidth = 1.5; ctx.stroke();
+        }
+        if (fillA) {
+          ctx.beginPath();
+          ctx.moveTo(mapX(hist[0].t), h);
+          for (let i = 0; i < hist.length; i++) ctx.lineTo(mapX(hist[i].t), mapY(hist[i][keyA]));
+          ctx.lineTo(mapX(hist[hist.length - 1].t), h); ctx.closePath();
+          ctx.fillStyle = fillA; ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.moveTo(mapX(hist[0].t), mapY(hist[0][keyA]));
+        for (let i = 1; i < hist.length; i++) ctx.lineTo(mapX(hist[i].t), mapY(hist[i][keyA]));
+        ctx.strokeStyle = colorA; ctx.lineWidth = 1.8; ctx.stroke();
+
+        const cursorX = mapX(state.simTime);
+        ctx.strokeStyle = "rgba(248, 250, 252, 0.7)";
+        ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(cursorX, 0); ctx.lineTo(cursorX, h); ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "rgba(148, 163, 184, 0.75)";
+        ctx.font = "9px 'JetBrains Mono', monospace";
+        ctx.fillText(`${yMax.toFixed(2)}${unitSuffix}`, 4, 10);
+        ctx.restore();
+      }
+
+      function drawAllCharts() {
+        drawDualChart(chartCanvases.z, "zVicon", "chiVicon", "#38bdf8", "#34d399", "rgba(56,189,248,0.12)", "", false);
+        drawDualChart(chartCanvases.vx, "vxBodyA", "vxBodyB10Hz", "#34d399", "#fbbf24", null, "m/s", true);
+        drawDualChart(chartCanvases.wz, "wzBodyA", "wzBodyB10Hz", "#fb7185", "#94a3b8", null, "rad/s", true);
+        drawDualChart(chartCanvases.az, "dwNorm", null, "#c084fc", null, "rgba(192,132,252,0.14)", "rad/s", false);
+        drawArucoPreview();
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById("toast-msg");
+        el.textContent = msg;
+        el.classList.remove("hidden");
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => el.classList.add("hidden"), 2500);
+      }
+
+      function updateUIReadouts() {
+        document.getElementById("top-clock").textContent = `t = ${state.simTime.toFixed(2)}s`;
+        document.getElementById("time-current").textContent = `${state.simTime.toFixed(2)}s`;
+        document.getElementById("timeline-scrubber").value = state.simTime.toFixed(2);
+        document.getElementById("bag-msg-count").textContent = `${state.bagMsgCount} msgs`;
+
+        document.getElementById("aruco-center-px").textContent = `${state.centerPx[0].toFixed(1)}, ${state.centerPx[1].toFixed(1)}`;
+        document.getElementById("aruco-norm-chi").textContent = `${state.zVicon.toFixed(3)} m • ${state.chiVicon.toFixed(3)}`;
+
+        document.getElementById("gt-z-chi").textContent = `${state.zVicon.toFixed(3)} m / ${state.chiVicon.toFixed(3)}`;
+        const wNorm = Math.hypot(state.omegaBodyA[0], state.omegaBodyA[1], state.omegaBodyA[2]);
+        document.getElementById("gt-wb-norm").textContent = `${wNorm.toFixed(3)} rad/s`;
+        document.getElementById("gt-vw").textContent =
+          `v=(${state.velBodyA[0].toFixed(2)}, ${state.velBodyA[1].toFixed(2)}, ${state.velBodyA[2].toFixed(2)}) • ω=(${state.omegaBodyA[0].toFixed(2)}, ${state.omegaBodyA[1].toFixed(2)}, ${state.omegaBodyA[2].toFixed(2)})`;
+
+        const cmdStr = `v_cmd=(${state.vBodyCmd[0].toFixed(2)}, ${state.vBodyCmd[1].toFixed(2)}, ${state.vBodyCmd[2].toFixed(2)}) m/s • ωz_cmd=${state.yawRateCmd.toFixed(3)} rad/s`;
+        document.getElementById("cmd-active-readout").textContent = cmdStr;
+        document.getElementById("bag-cmd-live").textContent = `cmd active : v=(${state.vBodyCmd[0].toFixed(2)}, ${state.vBodyCmd[1].toFixed(2)}, ${state.vBodyCmd[2].toFixed(2)}) • r=${state.yawRateCmd.toFixed(3)} rad/s`;
+
+        document.getElementById("jeu-a-readout").textContent =
+          `v=(${state.velBodyA[0].toFixed(2)}, ${state.velBodyA[1].toFixed(2)}, ${state.velBodyA[2].toFixed(2)}) • ωz=${state.omegaBodyA[2].toFixed(3)} • αz=${state.alphaBodyA[2].toFixed(3)}`;
+        document.getElementById("telem-tick-badge").textContent = `Tick #${state.telemTick10Hz} (10 Hz)`;
+        document.getElementById("jeu-b-readout").textContent =
+          `v_10Hz=(${state.velBodyB[0].toFixed(2)}, ${state.velBodyB[1].toFixed(2)}, ${state.velBodyB[2].toFixed(2)}) • ωz_att=${state.omegaBodyB[2].toFixed(3)} • a_10Hz=(${state.accelBodyB[0].toFixed(2)}, ${state.accelBodyB[1].toFixed(2)}, ${state.accelBodyB[2].toFixed(2)})`;
+
+        const dv = Math.hypot(state.velBodyA[0] - state.velBodyB[0], state.velBodyA[1] - state.velBodyB[1], state.velBodyA[2] - state.velBodyB[2]);
+        const dw = Math.abs(state.omegaBodyA[2] - state.omegaBodyB[2]);
+        document.getElementById("ecart-ab-readout").textContent = `||v_A − v_B|| = ${dv.toFixed(3)} m/s • ||ω_A − ω_B|| = ${dw.toFixed(3)} rad/s`;
+
+        const badge = document.getElementById("tag-vis-badge");
+        const topLed = document.getElementById("status-led-top");
+        if (state.tagVisible) {
+          badge.textContent = "DÉTECTÉ";
+          badge.className = "px-2 py-0.5 rounded-full text-[10px] font-mono-tech bg-emerald-500/20 text-emerald-300 border border-emerald-400/40";
+          topLed.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]";
+        } else {
+          badge.textContent = "PERDU";
+          badge.className = "px-2 py-0.5 rounded-full text-[10px] font-mono-tech bg-rose-500/20 text-rose-300 border border-rose-400/40";
+          topLed.className = "w-2.5 h-2.5 rounded-full bg-rose-400 shadow-[0_0_8px_#fb7185]";
+        }
+
+        document.getElementById("chart-val-z").textContent = `${state.zVicon.toFixed(2)} m / ${state.chiVicon.toFixed(2)}`;
+        document.getElementById("chart-val-vx").textContent = `${state.velBodyA[0].toFixed(2)} / ${state.velBodyB[0].toFixed(2)}`;
+        document.getElementById("chart-val-wz").textContent = `${state.omegaBodyA[2].toFixed(2)} / ${state.omegaBodyB[2].toFixed(2)}`;
+        document.getElementById("chart-val-az").textContent = `${dw.toFixed(3)} rad/s`;
+      }
+
+      function computeTelloCamPose() {
+        const dThree = viconToThree(state.posVicon[0], state.posVicon[1], state.posVicon[2]);
+        const fwdThree = viconToThree(Math.cos(state.yaw), Math.sin(state.yaw), 0).normalize();
+        return {
+          pos: dThree.clone().addScaledVector(fwdThree, 0.16),
+          target: dThree.clone().addScaledVector(fwdThree, 2.5)
+        };
+      }
+
+      function computeViewPose(viewId) {
+        const pos = new THREE.Vector3();
+        const target = new THREE.Vector3();
+        if (viewId === "arena") {
+          viconToThree(-2.8, -2.8, 2.3, pos);
+          viconToThree(0.2, 0.0, 1.35, target);
+        } else if (viewId === "top") {
+          viconToThree(0.0, 0.0, 4.8, pos);
+          viconToThree(0.0, 0.0, 1.0, target);
+        } else if (viewId === "follow") {
+          const dThree = viconToThree(state.posVicon[0], state.posVicon[1], state.posVicon[2]);
+          const backThree = viconToThree(-Math.cos(state.yaw), -Math.sin(state.yaw), 0).normalize();
+          pos.copy(dThree).addScaledVector(backThree, 1.45).add(new THREE.Vector3(0, 0.55, 0));
+          target.copy(primaryThree);
+        } else if (viewId === "tello_cam") {
+          return computeTelloCamPose();
+        }
+        return { pos, target };
+      }
+
+      function switchCameraView(viewId, animate = true) {
+        state.activeView = viewId;
+        document.querySelectorAll(".view-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.view === viewId));
+        const { pos, target } = computeViewPose(viewId);
+        if (animate) {
+          state.camTransition.active = true;
+          state.camTransition.elapsed = 0.0;
+          state.camTransition.duration = 0.75;
+          state.camTransition.startPos.copy(camera.position);
+          state.camTransition.endPos.copy(pos);
+          state.camTransition.startTarget.copy(controls.target);
+          state.camTransition.endTarget.copy(target);
+        } else {
+          state.camTransition.active = false;
+          camera.position.copy(pos);
+          controls.target.copy(target);
+          controls.update();
+        }
+      }
+
+      function setEpureMode(enabled) {
+        state.epureMode = enabled;
+        document.getElementById("left-panel").style.transform = enabled ? "translateX(-115%)" : "translateX(0)";
+        document.getElementById("right-panel").style.transform = enabled ? "translateX(115%)" : "translateX(0)";
+        document.getElementById("epure-icon").textContent = enabled ? ">>>" : "<<<";
+        if (!enabled) setTimeout(drawAllCharts, 320);
+      }
+
+      function exportCSV() {
+        if (!state.history.length) {
+          showToast("Aucune donnée à exporter.");
+          return;
+        }
+        const headers = [
+          "t_s", "Z_Vicon_m", "chi_Vicon",
+          "x_meas", "y_meas", "u_center_px", "v_center_px",
+          "x_Ro", "y_Ro", "z_Ro", "yaw_Ro",
+          "vx_cmd", "vy_cmd", "vz_cmd", "wz_cmd",
+          "vx_Rb_A", "vy_Rb_A", "vz_Rb_A",
+          "wx_Rb_A", "wy_Rb_A", "wz_Rb_A", "alphaz_Rb_A",
+          "telem_tick_10hz",
+          "vx_Rb_B_10hz", "vy_Rb_B_10hz", "vz_Rb_B_10hz",
+          "yaw_B_10hz", "wz_att_deriv_B_10hz",
+          "ax_Rb_B_10hz", "ay_Rb_B_10hz", "az_Rb_B_10hz",
+          "tag_visible"
+        ];
+        const lines = [headers.join(",")];
+        for (let i = 0; i < state.history.length; i++) {
+          const r = state.history[i];
+          lines.push([
+            r.t, r.zVicon, r.chiVicon,
+            r.xMeas, r.yMeas, r.uCenter, r.vCenter,
+            r.xRo, r.yRo, r.zRo, r.yawRo,
+            r.vxCmd, r.vyCmd, r.vzCmd, r.wzCmd,
+            r.vxBodyA, r.vyBodyA, r.vzBodyA,
+            r.wxBodyA, r.wyBodyA, r.wzBodyA, r.alphazBodyA,
+            r.telemTick10Hz,
+            r.vxBodyB10Hz, r.vyBodyB10Hz, r.vzBodyB10Hz,
+            r.yawB10Hz, r.wzBodyB10Hz,
+            r.axBodyB10Hz, r.ayBodyB10Hz, r.azBodyB10Hz,
+            r.tagVisible
+          ].join(","));
+        }
+        const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        let suffix = "";
+        if (state.scenario === 3) suffix = `_${state.directVariant}`;
+        else if (state.scenario === 6) suffix = `_${state.obliqueVariant}`;
+        a.download = `${SCENARIO_INFO[state.scenario].name}${suffix}_Verite_A_B.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`CSV de campagne exporté (${state.history.length} lignes).`);
+      }
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const tab = btn.dataset.tab;
+          state.activeTab = tab;
+          document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+          ["cible", "bag", "jeux"].forEach((id) => {
+            document.getElementById(`tab-${id}`).classList.toggle("hidden", id !== tab);
+          });
+          if (tab === "cible") drawArucoPreview();
+        });
+      });
+
+      document.getElementById("target-mode-select").addEventListener("change", (e) => {
+        state.targetMode = e.target.value;
+        const isMulti = state.targetMode === "multi";
+        extraTagMeshes.forEach((m) => { m.visible = isMulti; });
+        document.getElementById("multi-tag-dists").classList.toggle("hidden", !isMulti);
+      });
+
+      document.getElementById("remap-profile-select").addEventListener("change", (e) => {
+        state.remapProfile = e.target.value;
+        const isRemap = state.remapProfile === "remapped";
+        document.getElementById("remap-status").textContent = isRemap ? "REMAPPÉ" : "NOMINAL";
+        document.getElementById("remap-preview").textContent = isRemap
+          ? "/tello/image_raw → /drone/front/image_raw ; /vicon/tello/pose → /vrpn/tello/pose"
+          : "/tello/image_raw → /tello/image_raw ; /vicon/tello/pose → /vicon/tello/pose";
+      });
+
+      const directBox = document.getElementById("direct-params-box");
+      const directSelect = document.getElementById("direct-variant-select");
+      const openOrbitBox = document.getElementById("open-orbit-params-box");
+      const openOrbitSelect = document.getElementById("open-orbit-variant-select");
+      const obliqueBox = document.getElementById("oblique-params-box");
+      const obliqueSelect = document.getElementById("oblique-variant-select");
+      function syncDirectVariantUI() {
+        if (directBox) directBox.classList.toggle("hidden", state.scenario !== 3);
+        if (obliqueBox) obliqueBox.classList.toggle("hidden", state.scenario !== 6);
+        if (openOrbitBox) openOrbitBox.classList.toggle("hidden", state.scenario !== 7);
+      }
+      if (obliqueSelect) {
+        obliqueSelect.addEventListener("change", (e) => {
+          const [vStr, angStr, label] = e.target.value.split("|");
+          state.obliqueSpeed = Number(vStr);
+          state.obliqueAngleDeg = Number(angStr);
+          state.obliqueVariant = label || `Obl${angStr}_V${vStr}`;
+          resetSimulation(true);
+        });
+      }
+      if (openOrbitSelect) {
+        openOrbitSelect.addEventListener("change", (e) => {
+          const [rStr, vStr, label] = e.target.value.split("|");
+          state.openOrbitRadius = Number(rStr);
+          state.openOrbitSpeed = Number(vStr);
+          state.openOrbitVariant = label || `R${rStr}_V${vStr}`;
+          resetSimulation(true);
+        });
+      }
+      if (directSelect) {
+        directSelect.addEventListener("change", (e) => {
+          const [vStr, varLabel] = e.target.value.split("|");
+          state.directApproachSpeed = Number(vStr);
+          state.directVariant = varLabel || `V${vStr}`;
+          resetSimulation(true);
+        });
+      }
+      document.getElementById("scenario-select").addEventListener("change", (e) => {
+        state.scenario = Number(e.target.value);
+        syncDirectVariantUI();
+        resetSimulation(true);
+      });
+
+      document.getElementById("slider-tau").addEventListener("input", (e) => {
+        state.filterTau = Number(e.target.value);
+        document.getElementById("val-tau").textContent = `${state.filterTau.toFixed(3)} s`;
+      });
+
+      document.getElementById("slider-px-noise").addEventListener("input", (e) => {
+        state.pxNoiseStd = Number(e.target.value);
+        document.getElementById("val-px-noise").textContent = `${state.pxNoiseStd.toFixed(1)} px`;
+      });
+
+      document.querySelectorAll(".view-btn").forEach((btn) => {
+        btn.addEventListener("click", () => switchCameraView(btn.dataset.view, true));
+      });
+
+      document.getElementById("btn-epure").addEventListener("click", () => setEpureMode(!state.epureMode));
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "e" || e.key === "E") setEpureMode(!state.epureMode);
+        else if (e.code === "Space" && document.activeElement.tagName !== "BUTTON" && document.activeElement.tagName !== "SELECT") {
+          e.preventDefault();
+          state.running = !state.running;
+          document.getElementById("btn-play").textContent = state.running ? "Pause" : "Lecture";
+        }
+      });
+
+      document.getElementById("btn-play").addEventListener("click", () => {
+        state.running = !state.running;
+        document.getElementById("btn-play").textContent = state.running ? "Pause" : "Lecture";
+      });
+
+      document.getElementById("btn-reset").addEventListener("click", () => {
+        resetSimulation(true);
+        state.running = true;
+        document.getElementById("btn-play").textContent = "Pause";
+      });
+
+      document.querySelectorAll(".speed-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.speed = Number(btn.dataset.speed);
+          document.querySelectorAll(".speed-btn").forEach((b) => {
+            b.className = "speed-btn px-2 py-1 rounded bg-slate-800/80 text-slate-400 hover:text-white";
+          });
+          btn.className = "speed-btn px-2 py-1 rounded bg-sky-500/25 text-sky-300 border border-sky-400/50";
+        });
+      });
+
+      document.getElementById("timeline-scrubber").addEventListener("input", (e) => {
+        const targetT = Number(e.target.value);
+        state.running = false;
+        document.getElementById("btn-play").textContent = "Lecture";
+        resetSimulation(true);
+        while (state.simTime + 1e-6 < targetT && state.simTime < SCENARIO_INFO[state.scenario].duration) {
+          stepPhysics100Hz();
+        }
+        syncVisuals(0.016);
+        updateUIReadouts();
+        drawAllCharts();
+      });
+
+      document.getElementById("btn-export-csv").addEventListener("click", exportCSV);
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        drawAllCharts();
+      });
+
+      function syncVisuals(dtVisual) {
+        const dPosThree = viconToThree(state.posVicon[0], state.posVicon[1], state.posVicon[2]);
+        droneRoot.position.copy(dPosThree);
+        droneRoot.rotation.y = state.yaw;
+
+        const pitch = Math.max(-0.3, Math.min(0.3, -state.velBodyA[0] * 0.25));
+        const roll = Math.max(-0.3, Math.min(0.3, -state.velBodyA[1] * 0.25));
+        droneBody.rotation.set(roll, 0, pitch);
+
+        for (let r = 0; r < rotors.length; r++) {
+          rotors[r].mesh.rotation.y += rotors[r].dir * 32.0 * dtVisual;
+        }
+
+        droneLedMat.color.setHex(state.tagVisible ? 0x34d399 : 0xfb7185);
+
+        if (!trailPoints.length || trailPoints[trailPoints.length - 1].distanceToSquared(dPosThree) > 0.0003) {
+          trailPoints.push(dPosThree.clone());
+          if (trailPoints.length > 350) trailPoints.shift();
+          trailLine.geometry.setFromPoints(trailPoints);
+        }
+
+        if (!state.camTransition.active) {
+          if (state.activeView === "follow") {
+            const { pos, target } = computeViewPose("follow");
+            camera.position.lerp(pos, 0.1);
+            controls.target.lerp(target, 0.14);
+          } else if (state.activeView === "tello_cam") {
+            const { pos, target } = computeTelloCamPose();
+            camera.position.copy(pos);
+            controls.target.copy(target);
+          }
+        }
+      }
+
+      let lastFrameTime = performance.now();
+      let accumulator = 0;
+      let uiThrottle = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const rawDt = Math.min(0.05, Math.max(0.0, (now - lastFrameTime) / 1000.0));
+        lastFrameTime = now;
+
+        if (state.camTransition.active) {
+          state.camTransition.elapsed += rawDt;
+          const u = Math.min(1.0, state.camTransition.elapsed / state.camTransition.duration);
+          const ease = u * u * (3.0 - 2.0 * u);
+          camera.position.lerpVectors(state.camTransition.startPos, state.camTransition.endPos, ease);
+          controls.target.lerpVectors(state.camTransition.startTarget, state.camTransition.endTarget, ease);
+          if (u >= 1.0) state.camTransition.active = false;
+        }
+
+        if (state.running) {
+          accumulator += rawDt * state.speed;
+          let subSteps = 0;
+          while (accumulator >= DT && subSteps < 20) {
+            stepPhysics100Hz();
+            accumulator -= DT;
+            subSteps++;
+          }
+        }
+
+        syncVisuals(rawDt);
+
+        uiThrottle += rawDt;
+        if (uiThrottle >= 0.05 || !state.running) {
+          uiThrottle = 0;
+          updateUIReadouts();
+          drawAllCharts();
+        }
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener("load", () => {
+        syncDirectVariantUI();
+        resetSimulation(false);
+        requestAnimationFrame(animate);
+      });
+    })();
+  </script>
+</body>
+</html>
